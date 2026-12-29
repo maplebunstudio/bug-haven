@@ -1265,7 +1265,7 @@ const off=[],build=i=>{if(off[i])return off[i];const s=SC[i],keep=c,o=mk('canvas
 // jadi ia terus licin walaupun game tengah dibina di belakang. -----
 const lst=mk('div');lst.className='lst';cv.append(lst);
 const LOW=(navigator.deviceMemory||8)<=4,lay=[0,1,2].map(i=>{const d=mk('div');d.className='lsc s'+i;lst.append(d);return d}),fxl=mk('div');fxl.className='lfx';lst.append(fxl);
-const fit=()=>{const w=innerWidth,h=innerHeight,s=Math.max(w/1000,h/600),ox=h>w?Math.max(w-1000*s,Math.min(0,w/2-290*s)):(w-1000*s)/2;lst.style.transform=`translate(${ox}px,${h-600*s}px) scale(${s})`};fit();addEventListener('resize',fit);
+const fit=()=>{let w=innerWidth,h=innerHeight;if(navigator.standalone&&w>h)w=Math.max(w,screen.width,screen.height);const s=Math.max(w/1000,h/600),ox=h>w?Math.max(w-1000*s,Math.min(0,w/2-290*s)):(w-1000*s)/2;lst.style.transform=`translate(${ox}px,${h-600*s}px) scale(${s})`};fit();addEventListener('resize',fit);
 const el=(p,cls,css)=>{const e=mk('i');e.className=cls;e.style.cssText=css;p.append(e);return e},rn=(a,b)=>a+Math.random()*(b-a);
 for(let k=0;k<(LOW?8:14);k++){const z=rn(10,30),d=rn(13,26);el(fxl,'mo',`left:${rn(0,980)}px;width:${z}px;height:${z}px;animation-duration:${d}s,${rn(3,6)}s;animation-delay:${-rn(0,d)}s,${-rn(0,6)}s`)}
 for(let k=0;k<(LOW?6:12);k++){const d=rn(12,20);el(fxl,'pe',`left:${rn(-200,900)}px;animation-duration:${d}s;animation-delay:${-rn(0,d)}s`)}
@@ -1293,7 +1293,7 @@ const paint2=()=>new Promise(r=>{let d=0;const f=()=>{if(!d++)r()};requestAnimat
 window.__ls={
  async prep(){const hit=await Promise.race([cached,new Promise(r=>setTimeout(()=>r(false),900))]);__lbar.to(hit?82:86,hit?8000:15000,'cubic-bezier(.12,.5,.3,1)');if(!hit&&!lay[0].pic)for(let i=0;i<3;i++){await paint2();if(fromCache)break;try{setPic(i,build(i))}catch(e){console.warn(e)}}await paint2()},
  async after(){await paint2();try{init3D();if(P3){for(const cb of[0,1]){sprites['p'+cb+0]=sprite(cb,0,0);sprites['p'+cb+1]=sprite(cb,1,0);sprites['b'+cb]=sprite(cb,0,1)}setPets()}}catch(e){console.warn(e)}if(rd){rd.dispose();rd.forceContextLoss();rd=null}const w=setInterval(()=>{if(window.PERF&&PERF.ready){clearInterval(w);setTimeout(save,250)}},200)}};
-new MutationObserver((_,o)=>{if(S.classList.contains('hidden-screen')){o.disconnect();removeEventListener('resize',fit);setTimeout(()=>lst.remove(),1500)}}).observe(S,{attributes:true,attributeFilter:['class']});
+new MutationObserver((_,o)=>{if(S.classList.contains('hidden-screen')){o.disconnect();removeEventListener('resize',fit);setTimeout(()=>{lst.remove();lst.querySelectorAll('canvas').forEach(k=>{k.width=k.height=0});off.length=0;for(const k in sprites)delete sprites[k]},1500)}}).observe(S,{attributes:true,attributeFilter:['class']});
 })();
 </script>
 <script>
@@ -1383,6 +1383,17 @@ window.PERF = (() => {
   if (/^(low|mid|high)$/.test(forced)) { res.tier = forced; res.why = ["paksa ?perf=" + forced]; }
   // Kalau sesi lepas hilang konteks WebGL (biasanya memori penuh), mula sekali dengan Low
   try { if (localStorage.getItem(LOST)) { localStorage.removeItem(LOST); res.tier = "low"; res.why = ["sesi lepas hilang konteks GPU"]; } } catch (e) {}
+
+  // V212: iPhone tutup terus tab bila memori penuh (tiada event), jadi tanda ditinggalkan sepanjang game terbuka.
+  // Kalau tanda masih ada masa buka semula, sesi lepas mati sendiri: guna grafik ringan selama 3 hari
+  const IOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/i.test(ua) && touch), TANDA = "mc_hidup", JIMAT = "mc_jimat";
+  try {
+    if (localStorage.getItem(TANDA)) localStorage.setItem(JIMAT, String(Date.now() + 2592e5));
+    if (+localStorage.getItem(JIMAT) > Date.now()) { if (!forced) { res.tier = "low"; res.why = ["sesi lepas tertutup sendiri (memori penuh)"]; } } else localStorage.removeItem(JIMAT);
+    let jaga = true; const tanda = () => { try { if (jaga && document.visibilityState === "visible") localStorage.setItem(TANDA, "1"); else localStorage.removeItem(TANDA); } catch (e) {} };
+    tanda(); document.addEventListener("visibilitychange", tanda); addEventListener("pageshow", tanda); addEventListener("pagehide", () => { try { localStorage.removeItem(TANDA); } catch (e) {} });
+    if (!IOS) { const w = setInterval(() => { if (window.PERF && PERF.ready) { clearInterval(w); setTimeout(() => { jaga = false; tanda(); }, 20000); } }, 1000); }
+  } catch (e) {}
 
   const TIER = { low: "low", mid: "medium", high: "ultra" };
   const mode = s => forced ? "auto" : s.perfMode || (s.gfx ? "manual" : "auto");
@@ -5102,10 +5113,9 @@ diffuseColor.rgb*=mix(gR,pA,kP*.94);`); };
     mapleBody.position.y = 0.58; mapleBody.castShadow = true;
     const mapleOutline = new THREE.Mesh(new THREE.SphereGeometry(0.605, 24, 18), new THREE.MeshBasicMaterial({ color: 0xb4c0cc, side: THREE.BackSide, transparent: true, opacity: 0.42 }));
     mapleOutline.position.y = 0.58;
-    const mapleExpr = {
-      normal: createMapleFaceTex("normal"), blink: createMapleFaceTex("blink"),
-      happy: createMapleFaceTex("happy"), blush: createMapleFaceTex("blush"), eat: createMapleFaceTex("eat")
-    };
+    const MUKA = ["normal", "blink", "happy", "blush", "eat", "aduh", "laugh", "love", "wow", "wink", "cry"]; // V212: setiap muka dilukis kali pertama dipakai (jimat ~60MB masa loading)
+    const mukaMalas = f => { const o = {}; MUKA.forEach(n => Object.defineProperty(o, n, { configurable: true, enumerable: true, get() { const value = f(n); Object.defineProperty(o, n, { value, writable: true, configurable: true, enumerable: true }); return value; } })); return o; };
+    const mapleExpr = mukaMalas(createMapleFaceTex);
     const mapleFaceMat = new THREE.MeshBasicMaterial({ map: mapleExpr.normal, transparent: true, depthWrite: false });
     const mapleFace = new THREE.Mesh(
       new THREE.SphereGeometry(0.589, 28, 20, Math.PI / 2 - 0.88, 1.76, Math.PI / 2 - 0.66, 1.32),
@@ -5128,10 +5138,7 @@ diffuseColor.rgb*=mix(gR,pA,kP*.94);`); };
       new THREE.MeshPhongMaterial({ map: createCebunGlazeTex(), shininess: 28 })
     );
     cebunCap.scale.set(1.06, 0.86, 1.0); cebunCap.position.y = 0.58; cebunCap.rotation.x = -0.10; cebunCap.castShadow = true;
-    const cebunExpr = {
-      normal: createCebunFaceTex("normal"), blink: createCebunFaceTex("blink"),
-      happy: createCebunFaceTex("happy"), blush: createCebunFaceTex("blush"), eat: createCebunFaceTex("eat")
-    };
+    const cebunExpr = mukaMalas(createCebunFaceTex);
     const cebunFaceMat = new THREE.MeshBasicMaterial({ map: cebunExpr.normal, transparent: true, depthWrite: false });
     const cebunFace = new THREE.Mesh(
       new THREE.SphereGeometry(0.635, 28, 20, Math.PI / 2 - 0.92, 1.84, Math.PI / 2 - 0.59, 1.18),
@@ -5146,7 +5153,6 @@ diffuseColor.rgb*=mix(gR,pA,kP*.94);`); };
     cebunGroup.add(cebunBase, cebunOutline, cebunCap, cebunFace, cFootL, cFootR, cShadow);
     cebunGroup.position.set(2.2, 0, 2.2); cebunGroup.userData.petKey = "CEBUN";
     scene.add(cebunGroup);
-    ["aduh", "laugh", "love", "wow", "wink", "cry"].forEach(n => { mapleExpr[n] = createMapleFaceTex(n); cebunExpr[n] = createCebunFaceTex(n); });
     [mapleGroup, cebunGroup].forEach(g => g.traverse(m => { const p = m.isMesh && m.geometry.type === "SphereGeometry" && m.geometry.parameters; if (p) m.geometry = new THREE.SphereGeometry(p.radius, 64, 48, p.phiStart, p.phiLength, p.thetaStart, p.thetaLength); }));
     [mapleBody, cebunBase].forEach(m => { m.material = new THREE.MeshPhongMaterial({ color: m.material.color, specular: 0x262626, shininess: 22 }); });
     [[mapleOutline, 0x8fd4ff], [cebunOutline, 0xffb95c]].forEach(([o, c]) => { const h = new THREE.Mesh(o.geometry, new THREE.MeshBasicMaterial({ color: c, side: THREE.BackSide, transparent: true, opacity: 0.32, depthWrite: false })); h.position.copy(o.position); h.scale.copy(o.scale).multiplyScalar(1.055); o.parent.add(h); });
@@ -15143,21 +15149,26 @@ const ball=(rx,ry=rx,rz=rx,o={})=>grid(o.nu||10,o.nv||7,(u,v)=>{const th=u*TAU,p
 const lathe=(pr,nu=14,mod)=>grid(nu,pr.length-1,(u,v,a,j)=>{const th=u*TAU,[k,dy]=mod?mod(th,j):[1,0],r=pr[j][0]*k;return[cos(th)*r,pr[j][1]+dy,-sin(th)*r]});
 const torus=(R,r,nu=14,nv=5)=>grid(nu,nv,(u,v)=>{const th=u*TAU,ph=v*TAU,d=R+r*cos(ph);return[cos(th)*d,r*sin(ph),-sin(th)*d]});
 // kumpul banyak bentuk jadi 1 mesh + 1 mesh outline
-const Kit=()=>{const P=[],N=[],C=[],IP=[],IN=[],tmp=new T.Color();
- const put=(s,paint,o={})=>{let vs=s.v;
-  if(o.r){const[rx,ry,rz]=o.r;vs=vs.map(([x,y,z])=>{let t=y*cos(rx)-z*sin(rx);z=y*sin(rx)+z*cos(rx);y=t;t=x*cos(ry)+z*sin(ry);z=-x*sin(ry)+z*cos(ry);x=t;t=x*cos(rz)-y*sin(rz);y=x*sin(rz)+y*cos(rz);x=t;return[x,y,z]})}
-  if(o.b){const[a,b,c]=o.b;vs=vs.map(([x,y,z])=>[0,1,2].map(k=>a[k]*x+b[k]*y+c[k]*z))}
-  if(o.p){const[px,py,pz]=o.p;vs=vs.map(([x,y,z])=>[x+px,y+py,z+pz])}
-  const key=v=>Math.round(v[0]*500)+','+Math.round(v[1]*500)+','+Math.round(v[2]*500),acc={},tris=[];
-  for(let k=0;k<s.i.length;k+=3){const t=[vs[s.i[k]],vs[s.i[k+1]],vs[s.i[k+2]]],[a,b,c]=t,u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],w=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
-   const n=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]],l=Math.hypot(...n);if(l<1e-9)continue;
-   t.forEach(v=>{const m=acc[key(v)]||(acc[key(v)]=[0,0,0]);m[0]+=n[0];m[1]+=n[1];m[2]+=n[2]});tris.push([t,n.map(x=>x/l)])}
-  for(const[t,fn]of tris){const mid=[0,1,2].map(k=>(t[0][k]+t[1][k]+t[2][k])/3);
-   for(const v of t){const m=acc[key(v)],l=Math.hypot(...m)||1,sn=[m[0]/l,m[1]/l,m[2]/l],nn=o.flat?fn:sn;
-    tmp.set(typeof paint==='function'?paint(o.flat?mid:v,nn):paint);P.push(...v);N.push(...nn);C.push(tmp.r,tmp.g,tmp.b);
-    if(o.ink!==false){IP.push(...v);IN.push(...sn)}}}};
- const build=(par,mat,w)=>{const m=new T.Mesh(geom([['position',P,3],['normal',N,3],['color',C,3]]),mat);par.add(m);let ink=null;
-  if(w&&IP.length){ink=new T.Mesh(geom([['position',IP,3],['normal',IN,3]]),inkMat(w));ink.raycast=()=>{};par.add(ink)}return[m,ink]};
+// V212: dulu bentuk disimpan dalam senarai nombor biasa yang tak pernah dilepaskan (180MB lebih) sampai iPhone tutup game masa loading.
+// Sekarang terus ditulis ke Float32Array dan dikongsi dengan mesh, hasilnya sama
+const Kit=()=>{const M=()=>{let a=new Float32Array(1152),n=0;return{add(x,y,z){if(n+3>a.length){const b=new Float32Array(Math.max(1152,a.length*2));b.set(a);a=b}a[n++]=x;a[n++]=y;a[n++]=z},get n(){return n},get kemas(){return a.length===n?a:(a=a.slice(0,n))}}},P=M(),N=M(),C=M(),IP=M(),IN=M(),tmp=new T.Color();
+ const put=(s,paint,o={})=>{const nv=s.v.length,X=new Float64Array(nv),Y=new Float64Array(nv),Z=new Float64Array(nv),kid=new Int32Array(nv),peta=new Map();
+  let crx,srx,cry,sry,crz,srz;if(o.r){const[rx,ry,rz]=o.r;crx=cos(rx);srx=sin(rx);cry=cos(ry);sry=sin(ry);crz=cos(rz);srz=sin(rz)}
+  for(let k=0;k<nv;k++){let[x,y,z]=s.v[k];
+   if(o.r){let t=y*crx-z*srx;z=y*srx+z*crx;y=t;t=x*cry+z*sry;z=-x*sry+z*cry;x=t;t=x*crz-y*srz;y=x*srz+y*crz;x=t}
+   if(o.b){const[a,b,c]=o.b,x1=a[0]*x+b[0]*y+c[0]*z,y1=a[1]*x+b[1]*y+c[1]*z,z1=a[2]*x+b[2]*y+c[2]*z;x=x1;y=y1;z=z1}
+   if(o.p){x+=o.p[0];y+=o.p[1];z+=o.p[2]}
+   X[k]=x;Y[k]=y;Z[k]=z;const a=Math.round(x*500),b=Math.round(y*500),c=Math.round(z*500),q=abs(a)<65536&&abs(b)<65536&&abs(c)<65536?((a+65536)*131072+b+65536)*131072+c+65536:a+','+b+','+c;let d=peta.get(q);if(d===undefined)peta.set(q,d=peta.size);kid[k]=d}
+  const acc=new Float64Array(peta.size*3),nt=s.i.length/3,fn=new Float64Array(nt*3),ok=new Uint8Array(nt);
+  for(let k=0;k<nt;k++){const a=s.i[k*3],b=s.i[k*3+1],c=s.i[k*3+2],u0=X[b]-X[a],u1=Y[b]-Y[a],u2=Z[b]-Z[a],w0=X[c]-X[a],w1=Y[c]-Y[a],w2=Z[c]-Z[a],n0=u1*w2-u2*w1,n1=u2*w0-u0*w2,n2=u0*w1-u1*w0,l=Math.hypot(n0,n1,n2);if(l<1e-9)continue;
+   ok[k]=1;fn[k*3]=n0/l;fn[k*3+1]=n1/l;fn[k*3+2]=n2/l;for(let e=0;e<3;e++){const m=kid[s.i[k*3+e]]*3;acc[m]+=n0;acc[m+1]+=n1;acc[m+2]+=n2}}
+  const fp=typeof paint==='function',ink=o.ink!==false;if(!fp)tmp.set(paint);
+  for(let k=0;k<nt;k++){if(!ok[k])continue;const a=s.i[k*3],b=s.i[k*3+1],c=s.i[k*3+2],mid=fp&&o.flat?[(X[a]+X[b]+X[c])/3,(Y[a]+Y[b]+Y[c])/3,(Z[a]+Z[b]+Z[c])/3]:null;
+   for(let e=0;e<3;e++){const v=s.i[k*3+e],m=kid[v]*3,l=Math.hypot(acc[m],acc[m+1],acc[m+2])||1,s0=acc[m]/l,s1=acc[m+1]/l,s2=acc[m+2]/l,n0=o.flat?fn[k*3]:s0,n1=o.flat?fn[k*3+1]:s1,n2=o.flat?fn[k*3+2]:s2;
+    if(fp)tmp.set(paint(mid||[X[v],Y[v],Z[v]],[n0,n1,n2]));P.add(X[v],Y[v],Z[v]);N.add(n0,n1,n2);C.add(tmp.r,tmp.g,tmp.b);if(ink){IP.add(X[v],Y[v],Z[v]);IN.add(s0,s1,s2)}}}};
+ const F=L=>{const g=new T.BufferGeometry();for(const[k,a]of L)g.setAttribute(k,new T.BufferAttribute(a.kemas,3));return g};
+ const build=(par,mat,w)=>{const m=new T.Mesh(F([['position',P],['normal',N],['color',C]]),mat);par.add(m);let ink=null;
+  if(w&&IP.n){ink=new T.Mesh(F([['position',IP],['normal',IN]]),inkMat(w));ink.raycast=()=>{};par.add(ink)}return[m,ink]};
  return{put,build}};
 // air: jalur melengkung dengan animasi mengalir
 const wmats=[],waterMat=(len,fade)=>{const m=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,fog:true,
